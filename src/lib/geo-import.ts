@@ -2,7 +2,7 @@
 // → WGS84 [lon,lat] 顶点列表。移植参考实现 tests/ui/index.html 的
 // extractPolygon，并加坐标软校验。
 
-import shp from "shpjs";
+import shp, { parseShp } from "shpjs";
 import { kml as kmlToGeoJSON } from "@tmcw/togeojson";
 
 export interface ParsedPolygon {
@@ -48,9 +48,7 @@ function extractRing(gj: GeoLike): { ring: number[][]; name?: string } {
 }
 
 /**
- * 坐标软校验：只保留客观正确的检查。
- * 后端 selection.py 按多边形自身 bbox 查询、数据为全国分布
- * （app/geoutil.py），不存在固定经度区间，故不再做经度区间提示。
+ * 坐标软校验：阻断明显错误，提示会显著影响研判结果的已知脏坐标。
  */
 function validateCoords(coords: [number, number][]): string[] {
   const warnings: string[] = [];
@@ -119,7 +117,7 @@ export async function parseGeoFile(file: File): Promise<ParsedPolygon> {
   if (ext === "shp") {
     // 裸 .shp：parseShp 返回几何数组（无属性）。注意 shp 不重投影。
     const buf = await file.arrayBuffer();
-    const geoms = shp.parseShp(buf) as GeoLike[];
+    const geoms = parseShp(buf) as GeoLike[];
     if (!geoms?.length) throw new Error(".shp 内无几何");
     const { ring } = extractRing({ type: "Feature", geometry: geoms[0] });
     return finalize(ring);

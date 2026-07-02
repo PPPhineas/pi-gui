@@ -1,4 +1,5 @@
 import type { A2uiComponent } from "../types";
+import { absStatic } from "../../risk-api";
 
 interface ImageProps {
   src: string;
@@ -13,7 +14,7 @@ export function Image({ component }: { component: A2uiComponent }) {
   return (
     <div className="a2ui-image-wrapper">
       <img
-        src={src}
+        src={absStatic(src)}
         alt={alt ?? ""}
         width={width}
         className="a2ui-image"

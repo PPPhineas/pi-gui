@@ -22,11 +22,13 @@ export function absStatic(rel: string): string {
   }
 }
 
-export function getBundleUrl(reportId: string): string {
-  return new URL(
+export function getBundleUrl(reportId: string, versionId?: string): string {
+  const url = new URL(
     `/api/v1/risk-report/${reportId}/bundle`,
     getApiBaseUrl(),
-  ).href;
+  );
+  if (versionId) url.searchParams.set("version_id", versionId);
+  return url.href;
 }
 
 // ── 类型（照对接说明 §3） ──────────────────────────────────
@@ -55,9 +57,56 @@ export interface RiskReportResponse {
   report_id: string;
   point_count: number;
   report_markdown: string;
-  judgement: Judgement;
+  judgement?: Judgement;
+  figures?: Record<string, string>;
+  attachments?: Record<string, string>;
+}
+
+export interface RiskReportVersionMeta {
+  version_id: string;
+  version: number;
+  created_at: string;
+  source: "initial" | "revision" | string;
   figures: Record<string, string>;
   attachments: Record<string, string>;
+  change_summary: string[];
+}
+
+export interface RiskReportCurrentVersion {
+  version_id: string;
+  version: number;
+  report_markdown: string;
+  figures: Record<string, string>;
+  attachments: Record<string, string>;
+}
+
+export interface RiskReportDetailResponse {
+  report_id: string;
+  current_version: number;
+  versions: RiskReportVersionMeta[];
+  current: RiskReportCurrentVersion;
+}
+
+export interface RiskReportAnnotation {
+  block_id: string;
+  block_text: string;
+  comment: string;
+}
+
+export interface RiskReportReviseRequest {
+  base_version_id: string;
+  annotations: RiskReportAnnotation[];
+  mode: "full_markdown";
+}
+
+export interface RiskReportReviseResponse {
+  report_id: string;
+  version_id: string;
+  version: number;
+  report_markdown: string;
+  figures: Record<string, string>;
+  attachments: Record<string, string>;
+  change_summary: string[];
 }
 
 export type RiskEventType =
@@ -169,6 +218,40 @@ export async function sendA2uiAction(
     const detail = await resp.text().catch(() => "");
     throw new Error(`A2UI action 失败：HTTP ${resp.status}${detail ? `：${detail}` : ""}`);
   }
+}
+
+/** 获取报告版本列表和当前版本内容。 */
+export async function getRiskReport(
+  reportId: string,
+  signal?: AbortSignal,
+): Promise<RiskReportDetailResponse> {
+  const url = new URL(`/api/v1/risk-report/${reportId}`, getApiBaseUrl()).href;
+  const resp = await fetch(url, { signal });
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => "");
+    throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ""}`);
+  }
+  return (await resp.json()) as RiskReportDetailResponse;
+}
+
+/** 根据段落批注生成新版完整 Markdown。 */
+export async function reviseRiskReport(
+  reportId: string,
+  req: RiskReportReviseRequest,
+  signal?: AbortSignal,
+): Promise<RiskReportReviseResponse> {
+  const url = new URL(`/api/v1/risk-report/${reportId}/revise`, getApiBaseUrl()).href;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => "");
+    throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ""}`);
+  }
+  return (await resp.json()) as RiskReportReviseResponse;
 }
 
 export async function createRiskReport(

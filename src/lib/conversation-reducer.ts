@@ -4,7 +4,8 @@ import type { A2uiSurface } from "./a2ui";
 // ── session 持久化（localStorage）──
 
 const STORAGE_PREFIX = "pi.sessionItems.";
-const PERSIST_KINDS = new Set<string>(["a2ui", "risk-stages", "risk-report"]);
+const FRONTEND_ONLY_KINDS = new Set<string>(["a2ui", "risk-stages", "risk-report", "risk-context"]);
+const PI_BACKED_KINDS = new Set<string>(["user", "assistant", "tool"]);
 const GEO_UPLOAD_SURFACE_ID = "geo-upload";
 
 export function getSessionStorageKey(sessionFile: string): string {
@@ -12,7 +13,7 @@ export function getSessionStorageKey(sessionFile: string): string {
 }
 
 function saveSessionItems(key: string, items: ConversationItem[]): void {
-  const toSave = normalizeSessionItems(items.filter((it) => PERSIST_KINDS.has(it.kind)));
+  const toSave = normalizeSessionItems(items.filter(isPersistableItem));
   try {
     if (toSave.length > 0) {
       localStorage.setItem(key, JSON.stringify(toSave));
@@ -27,7 +28,7 @@ export function loadSessionItems(key: string): ConversationItem[] {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as ConversationItem[];
-    return normalizeSessionItems(parsed.filter((it) => PERSIST_KINDS.has(it.kind)));
+    return normalizeSessionItems(parsed.filter(isPersistableItem));
   } catch {
     return [];
   }
@@ -52,7 +53,8 @@ export type ConversationItem =
   | { kind: "a2ui"; surface: A2uiSurface }
   | { kind: "risk-stages"; text: string }
   | { kind: "risk-rendering"; text: string }
-  | { kind: "risk-report"; text: string; reportId?: string };
+  | { kind: "risk-report"; text: string; reportId?: string }
+  | { kind: "risk-context"; text: string; reportId?: string };
 
 function isGeoUploadItem(item: ConversationItem): boolean {
   return item.kind === "a2ui" && item.surface.surfaceId === GEO_UPLOAD_SURFACE_ID;
@@ -65,6 +67,9 @@ function hasGeoUpload(items: ConversationItem[]): boolean {
 function normalizeSessionItems(items: ConversationItem[]): ConversationItem[] {
   let seenGeoUpload = false;
   return items.filter((item) => {
+    if (item.kind === "assistant" && !item.done) return false;
+    if (item.kind === "tool" && item.status === "running") return false;
+    if (item.kind === "risk-rendering") return false;
     if (!isGeoUploadItem(item)) return true;
     if (seenGeoUpload) return false;
     seenGeoUpload = true;
@@ -72,10 +77,37 @@ function normalizeSessionItems(items: ConversationItem[]): ConversationItem[] {
   });
 }
 
+function isPersistableItem(item: ConversationItem): boolean {
+  return item.kind !== "risk-rendering";
+}
+
+function isFrontendOnlyItem(item: ConversationItem): boolean {
+  return FRONTEND_ONLY_KINDS.has(item.kind);
+}
+
+function isPiBackedItem(item: ConversationItem): boolean {
+  return PI_BACKED_KINDS.has(item.kind);
+}
+
 function mergeSessionItems(base: ConversationItem[], persisted: ConversationItem[]): ConversationItem[] {
   const normalized = normalizeSessionItems(persisted);
-  if (!hasGeoUpload(base)) return [...base, ...normalized];
-  return [...base, ...normalized.filter((item) => !isGeoUploadItem(item))];
+  if (!normalized.length) return base;
+
+  const persistedPiCount = normalized.filter(isPiBackedItem).length;
+  const basePiCount = base.filter(isPiBackedItem).length;
+
+  // The frontend may have already displayed chat messages that pi has not
+  // flushed to the session file before a session switch. In that case the
+  // local snapshot is the least lossy representation.
+  if (persistedPiCount >= basePiCount) {
+    return normalized;
+  }
+
+  const frontendOnly = normalized.filter((item) => isFrontendOnlyItem(item));
+  const filteredFrontendOnly = hasGeoUpload(base)
+    ? frontendOnly.filter((item) => !isGeoUploadItem(item))
+    : frontendOnly;
+  return normalizeSessionItems([...base, ...filteredFrontendOnly]);
 }
 
 export interface ConversationState {
@@ -96,6 +128,8 @@ export type ConversationAction =
   | { type: "load-session"; messages: AgentMessageShape[]; sessionFile: string }
   | { type: "pi-event"; event: PiEvent }
   | { type: "inject-a2ui"; surface: A2uiSurface }
+  | { type: "mark-geo-upload-submitted" }
+  | { type: "set-risk-context"; text: string; reportId?: string }
   | { type: "risk-event"; event: { type: string; text?: string; payload?: unknown } }
   | { type: "restore-session"; sessionFile: string };
 
@@ -367,6 +401,40 @@ export function conversationReducer(
         ...state,
         items: [...state.items, { kind: "a2ui" as const, surface: action.surface }],
       };
+    case "mark-geo-upload-submitted": {
+      return {
+        ...state,
+        items: state.items.map((item) => {
+          if (item.kind !== "a2ui" || item.surface.surfaceId !== GEO_UPLOAD_SURFACE_ID) return item;
+          return {
+            ...item,
+            surface: {
+              ...item.surface,
+              components: item.surface.components.map((component) =>
+                component.type === "file_upload"
+                  ? {
+                      ...component,
+                      props: {
+                        ...(component.props ?? {}),
+                        submitted: true,
+                      },
+                    }
+                  : component,
+              ),
+            },
+          };
+        }),
+      };
+    }
+    case "set-risk-context": {
+      return {
+        ...state,
+        items: [
+          ...state.items.filter((item) => item.kind !== "risk-context"),
+          { kind: "risk-context" as const, text: action.text, reportId: action.reportId },
+        ],
+      };
+    }
     case "restore-session": {
       const key = getSessionStorageKey(action.sessionFile);
       const persisted = loadSessionItems(key);

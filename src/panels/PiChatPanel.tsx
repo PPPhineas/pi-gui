@@ -23,12 +23,13 @@ import {
   type ConversationAction,
 } from "../lib/conversation-reducer";
 import { Markdown } from "../components/Markdown";
+import { RiskReportViewer } from "../components/RiskReportViewer";
 import { PromptModal, ConfirmModal } from "../components/Modal";
 import { A2uiRenderer } from "../lib/a2ui";
 import { ErrorBoundary } from "../lib/a2ui/ErrorBoundary";
 import { isChartComponent } from "../lib/a2ui/ChartInline";
 import type { A2uiAction, A2uiSurface } from "../lib/a2ui";
-import { absStatic, getBundleUrl, streamRiskReport } from "../lib/risk-api";
+import { getBundleUrl, streamRiskReport, type RiskReportResponse } from "../lib/risk-api";
 
 type Status = "stopped" | "starting" | "ready" | "crashed";
 
@@ -44,7 +45,7 @@ const PINNED_KEY = "pi.pinnedSessions";
 const TRIGGER_MARKER = "[TRIGGER_GEO_UPLOAD]";
 
 function isChartType(type: string): boolean {
-  return type === "chart" || type.startsWith("chart_");
+  return type === "chart" || type.startsWith("chart_") || type === "map";
 }
 
 function isNotChartType(type: string): boolean {
@@ -69,62 +70,89 @@ function findPreviousChartSurface(items: typeof initialConversation.items, index
   return null;
 }
 
+function latestRiskContext(items: typeof initialConversation.items): string {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item.kind === "risk-context" && item.text.trim()) return item.text;
+  }
+  return "";
+}
+
+function buildRiskContext(report: RiskReportResponse): string {
+  const judgement = report.judgement;
+  const keyPoints = judgement?.key_points ?? [];
+  const recommendations = judgement?.recommendations;
+  const lines = [
+    "以下是 GeoSafeAIStudio 前端刚刚通过上传灾圈文件并调用后端服务生成的风险研判报告上下文。",
+    "后续回答中，如果用户提到“刚才的报告/上传的文件/这些点位/该灾圈/继续分析”等，请基于这份上下文回答；如果问题无关，则不要强行引用。",
+    `报告 ID：${report.report_id}`,
+    `监测点数量：${report.point_count}`,
+  ];
+
+  if (judgement?.overall_risk?.level) {
+    lines.push(`总体风险等级：${judgement.overall_risk.level}`);
+  }
+  if (judgement?.overall_risk?.basis) {
+    lines.push(`总体风险依据：${judgement.overall_risk.basis}`);
+  }
+  if (judgement?.dominant_hazard?.type) {
+    lines.push(`主导灾种：${judgement.dominant_hazard.type}`);
+  }
+  if (judgement?.dominant_hazard?.cause_analysis) {
+    lines.push(`成因分析：${judgement.dominant_hazard.cause_analysis}`);
+  }
+  if (judgement?.trend?.judgment) {
+    lines.push(`趋势判断：${judgement.trend.judgment}`);
+  }
+  if (judgement?.common_induce_factors?.length) {
+    lines.push(`常见诱发因素：${judgement.common_induce_factors.join("；")}`);
+  }
+  if (keyPoints.length) {
+    lines.push("重点关注点位：");
+    for (const point of keyPoints.slice(0, 12)) {
+      lines.push(`- ${point.monitor_point_code}：${point.reason}；建议：${point.suggestion}`);
+    }
+    if (keyPoints.length > 12) lines.push(`- 另有 ${keyPoints.length - 12} 个重点点位未展开。`);
+  }
+  if (recommendations) {
+    if (recommendations.urgent?.length) lines.push(`紧急建议：${recommendations.urgent.join("；")}`);
+    if (recommendations.near_term?.length) lines.push(`近期建议：${recommendations.near_term.join("；")}`);
+    if (recommendations.routine?.length) lines.push(`常规建议：${recommendations.routine.join("；")}`);
+  }
+  if (judgement?.data_limitations?.length) {
+    lines.push(`数据局限：${judgement.data_limitations.join("；")}`);
+  }
+
+  return lines.join("\n");
+}
+
+function withRiskContext(text: string, context: string): string {
+  if (!context) return text;
+  return `<geo-risk-report-context>\n${context}\n</geo-risk-report-context>\n\n用户当前问题：${text}`;
+}
+
 const RiskReportMessage = memo(function RiskReportMessage({
   text,
   chartSurface,
   reportId,
-  onExportReport,
+  onDownload,
+  onToast,
 }: {
   text: string;
   chartSurface: A2uiSurface | null;
   reportId?: string;
-  onExportReport: (reportId: string) => void;
+  onDownload: (url: string, suggestedName?: string) => void;
+  onToast: (message: string) => void;
 }) {
-  const exportSurface: A2uiSurface | null = reportId
-    ? {
-        surfaceId: `export-${reportId}`,
-        components: [
-          {
-            id: "export_report",
-            type: "export_prompt",
-            props: {
-              reportId,
-              title: "报告预览已生成",
-              message: "是否需要导出完整离线包？",
-            },
-          },
-        ],
-      }
-    : null;
-
   return (
     <div className="msg msg-assistant">
-      <Markdown
-        a2uiSurface={chartSurface ?? undefined}
-        rewriteSrc={absStatic}
-        enableHighlight={false}
-        deferRender
-        deferMs={300}
-        loadingLabel="正在处理报告正文…"
-      >
-        {text}
-      </Markdown>
-      {exportSurface && (
-        <div className="msg-a2ui report-export-prompt">
-          <ErrorBoundary>
-            <A2uiRenderer
-              surface={exportSurface}
-              onAction={(act: A2uiAction) => {
-                if (act.action !== "export_report") return;
-                const payload = act.payload as { reportId?: string } | undefined;
-                if (payload?.reportId) {
-                  onExportReport(payload.reportId);
-                }
-              }}
-            />
-          </ErrorBoundary>
-        </div>
-      )}
+      <RiskReportViewer
+        reportId={reportId}
+        markdown={text}
+        chartSurface={chartSurface}
+        onDownload={onDownload}
+        onToast={onToast}
+      />
     </div>
   );
 });
@@ -146,10 +174,11 @@ function savePinned(paths: string[]): void {
  * （见 pi 仓库 packages/ai/src/env-api-keys.ts），这里在 spawn
  * 时注入对应变量即可，无需改动 pi 本身。
  */
-type ProviderPreset = "inherit" | "deepseek";
+type ProviderPreset = "inherit" | "deepseek" | "ds4-flash";
 
 const PRESET_ENV_VAR: Record<Exclude<ProviderPreset, "inherit">, string> = {
   deepseek: "DEEPSEEK_API_KEY",
+  "ds4-flash": "DS4_FLASH_API_KEY",
 };
 
 /** 取路径的父目录（兼容 / 与 \）。 */
@@ -180,6 +209,10 @@ const DEV_DEFAULTS = {
     "D:/vscodepojs/agents_work_space/pi-gui/node_modules/" +
       "@earendil-works/pi-coding-agent/dist/cli.js",
     "--mode", "rpc",
+    "--extension",
+    "D:/vscodepojs/agents_work_space/pi-gui-electron/extensions/ds4-flash-provider.ts",
+    "--provider", "ds4-flash",
+    "--model", "deepseek-v4-flash",
     "--append-system-prompt",
     "只有当用户明确要求执行地理空间风险分析/灾圈研判任务时，才触发上传流程。" +
     "触发示例：帮我分析这个灾圈、我要上传数据生成报告、对这个区域做地灾研判、" +
@@ -189,8 +222,8 @@ const DEV_DEFAULTS = {
     "不要输出 [TRIGGER_GEO_UPLOAD]，而是正常回答问题。",
   ] as string[],
   cwd: "D:/vscodepojs/agents_work_space/pi",
-  preset: "deepseek" as ProviderPreset,
-  apiKey: "",
+  preset: "ds4-flash" as ProviderPreset,
+  apiKey: "sk-KKaxUVR5NaV6DcOgmtLzn8evdPXIIDTjeKrvuPGjLQDLu0MV",
 };
 
 function ToolStatusIcon({ status }: { status: "running" | "ok" | "error" }) {
@@ -244,6 +277,7 @@ export function PiChatPanel() {
   const toastIdRef = useRef(0);
   const autoStartedRef = useRef(false);
   const riskAbortRef = useRef<AbortController | null>(null);
+  const pendingRiskSurfaceRef = useRef<A2uiSurface | null>(null);
 
   // pi 流式输出完成后，扫描回复中是否包含 TRIGGER_MARKER
   useEffect(() => {
@@ -297,6 +331,22 @@ export function PiChatPanel() {
     async (reportId: string) => {
       try {
         const result = await window.piGui.downloadFile(getBundleUrl(reportId), `${reportId}.zip`);
+        if (result.canceled) {
+          pushToast("已取消导出");
+          return;
+        }
+        pushToast(`导出完成：${result.path}`);
+      } catch (err) {
+        pushToast(`导出失败：${String(err)}`);
+      }
+    },
+    [pushToast],
+  );
+
+  const handleDownloadUrl = useCallback(
+    async (url: string, suggestedName?: string) => {
+      try {
+        const result = await window.piGui.downloadFile(url, suggestedName);
         if (result.canceled) {
           pushToast("已取消导出");
           return;
@@ -539,7 +589,7 @@ export function PiChatPanel() {
     dispatch({ type: "user-prompt", text });
 
     try {
-      await client.sendPrompt(text);
+      await client.sendPrompt(withRiskContext(text, latestRiskContext(conversation.items)));
     } catch (err) {
       // 被拒（如未配 API key）：撤回乐观插入的消息并恢复输入，避免
       // 界面显示一条其实没发送/没保存的消息。
@@ -547,7 +597,7 @@ export function PiChatPanel() {
       setPrompt(text);
       pushToast(`未发送：${String(err)}`);
     }
-  }, [prompt, pushToast]);
+  }, [conversation.items, prompt, pushToast]);
 
   const handleAbort = useCallback(async () => {
     try {
@@ -562,6 +612,7 @@ export function PiChatPanel() {
       if (riskAbortRef.current) return;
       const ac = new AbortController();
       riskAbortRef.current = ac;
+      pendingRiskSurfaceRef.current = null;
       try {
         await streamRiskReport(
           { geometry: { kind: "polygon", coordinates } },
@@ -575,19 +626,28 @@ export function PiChatPanel() {
                   });
                   break;
                 case "a2ui":
-                  dispatch({
-                    type: "risk-event",
-                    event: { type: "a2ui", payload },
-                  });
+                  pendingRiskSurfaceRef.current = payload as unknown as A2uiSurface;
                   break;
                 case "done": {
                   const r = payload as Record<string, unknown>;
                   if (r.report_markdown) {
+                    const report = r as unknown as RiskReportResponse;
+                    if (pendingRiskSurfaceRef.current) {
+                      dispatch({
+                        type: "risk-event",
+                        event: { type: "a2ui", payload: pendingRiskSurfaceRef.current },
+                      });
+                    }
                     dispatch({
                       type: "risk-event",
                       event: { type: "report-pending", text: "正在处理报告正文…" },
                     });
                     window.setTimeout(() => {
+                      dispatch({
+                        type: "set-risk-context",
+                        text: buildRiskContext(report),
+                        reportId: report.report_id,
+                      });
                       dispatch({
                         type: "risk-event",
                         event: { type: "report", text: String(r.report_markdown), payload: r },
@@ -597,6 +657,7 @@ export function PiChatPanel() {
                   break;
                 }
                 case "error":
+                  pendingRiskSurfaceRef.current = null;
                   dispatch({
                     type: "risk-event",
                     event: { type: "error", text: String((payload as Record<string, unknown>).msg ?? "") },
@@ -609,12 +670,14 @@ export function PiChatPanel() {
         );
       } catch (err) {
         if (!ac.signal.aborted) {
+          pendingRiskSurfaceRef.current = null;
           dispatch({
             type: "risk-event",
             event: { type: "error", text: String(err) },
           });
         }
       } finally {
+        pendingRiskSurfaceRef.current = null;
         riskAbortRef.current = null;
       }
     },
@@ -816,6 +879,14 @@ export function PiChatPanel() {
                   );
                 case "a2ui":
                   if (!hasNonChartComponents(item.surface)) return null;
+                  if (
+                    item.surface.surfaceId !== "geo-upload" &&
+                    conversation.items
+                      .slice(i + 1)
+                      .some((later) => later.kind === "risk-report" || later.kind === "risk-rendering")
+                  ) {
+                    return null;
+                  }
                   return (
                     <div key={i} className="msg msg-a2ui">
                       <ErrorBoundary>
@@ -838,9 +909,10 @@ export function PiChatPanel() {
                                 coordinates?: [number, number][];
                                 name?: string;
                               };
-                              if (p.coordinates) {
-                                handleRiskGenerate(p.coordinates, p.name);
-                              }
+                            if (p.coordinates) {
+                              dispatch({ type: "mark-geo-upload-submitted" });
+                              handleRiskGenerate(p.coordinates, p.name);
+                            }
                             }
                           }}
                         />
@@ -848,16 +920,29 @@ export function PiChatPanel() {
                     </div>
                   );
                 case "risk-stages":
-                  return (
-                    <div key={i} className="msg msg-risk-stages">
-                      {item.text.split("\n").map((line, j) => (
-                        <div key={j} className="risk-stage-line">
-                          <CheckCircle2 size={13} className="tool-icon ok" />{" "}
-                          {line.replace(/^✓ /, "")}
-                        </div>
-                      ))}
-                    </div>
-                  );
+                  {
+                    const lines = item.text.split("\n");
+                    const hasLaterRiskResult = conversation.items
+                      .slice(i + 1)
+                      .some((later) => later.kind === "risk-rendering" || later.kind === "risk-report");
+                    return (
+                      <div key={i} className="msg msg-risk-stages">
+                        {lines.map((line, j) => {
+                          const active = !hasLaterRiskResult && j === lines.length - 1;
+                          return (
+                            <div key={j} className="risk-stage-line">
+                              {active ? (
+                                <span className="risk-stage-dot" />
+                              ) : (
+                                <CheckCircle2 size={13} className="tool-icon ok" />
+                              )}
+                              {line.replace(/^✓ /, "")}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  }
                 case "risk-rendering":
                   return (
                     <div key={i} className="msg msg-assistant">
@@ -875,10 +960,13 @@ export function PiChatPanel() {
                         text={item.text}
                         chartSurface={chartSurface}
                         reportId={item.reportId}
-                        onExportReport={(reportId) => void handleExportReport(reportId)}
+                        onDownload={(url, suggestedName) => void handleDownloadUrl(url, suggestedName)}
+                        onToast={pushToast}
                       />
                     );
                   }
+                case "risk-context":
+                  return null;
               }
             })}
             <div ref={messagesEndRef} />
@@ -987,3 +1075,5 @@ export function PiChatPanel() {
     </>
   );
 }
+
+

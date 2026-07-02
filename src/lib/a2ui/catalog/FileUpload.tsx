@@ -5,6 +5,7 @@ import { parseGeoFile, type ParsedPolygon } from "../../geo-import";
 
 interface FileUploadProps {
   label?: string;
+  submitted?: boolean;
 }
 
 export function FileUpload({
@@ -14,10 +15,11 @@ export function FileUpload({
   component: A2uiComponent;
   onAction: (action: A2uiAction) => void;
 }) {
-  const { label } = (component.props ?? {}) as Partial<FileUploadProps>;
+  const { label, submitted: initialSubmitted } = (component.props ?? {}) as Partial<FileUploadProps>;
   const [parsed, setParsed] = useState<ParsedPolygon | null>(null);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(Boolean(initialSubmitted));
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = useCallback(
@@ -49,7 +51,8 @@ export function FileUpload({
   );
 
   const handleGenerate = useCallback(() => {
-    if (!parsed) return;
+    if (!parsed || submitted) return;
+    setSubmitted(true);
     onAction({
       surfaceId: "",
       action: "generate_report",
@@ -58,13 +61,22 @@ export function FileUpload({
         coordinates: parsed.coordinates,
         vertexCount: parsed.vertexCount,
         name: parsed.name ?? undefined,
+        submitted: true,
       },
     });
-  }, [parsed, onAction, component.id]);
+  }, [parsed, submitted, onAction, component.id]);
 
   return (
     <div className="a2ui-file-upload">
-      {!parsed && (
+      {submitted ? (
+        <div className="a2ui-file-done submitted">
+          <Check size={15} className="tool-icon ok" />
+          <span>
+            已提交生成报告
+            {parsed ? (parsed.name ? ` · ${parsed.name}` : ` · ${parsed.vertexCount} 个顶点`) : ""}
+          </span>
+        </div>
+      ) : !parsed && (
         <label className="a2ui-file-zone">
           <input
             ref={inputRef}
@@ -82,7 +94,7 @@ export function FileUpload({
           <span className="a2ui-file-hint">GeoJSON / KML / Shapefile(.zip)</span>
         </label>
       )}
-      {parsed && (
+      {parsed && !submitted && (
         <div className="a2ui-file-done">
           <Check size={15} className="tool-icon ok" />
           <span>
@@ -109,7 +121,7 @@ export function FileUpload({
           <span>{err}</span>
         </div>
       )}
-      {parsed?.warnings?.map((w, i) => (
+      {!submitted && parsed?.warnings?.map((w, i) => (
         <div key={i} className="risk-hint warn" style={{ margin: "4px 0 0" }}>
           {w}
         </div>

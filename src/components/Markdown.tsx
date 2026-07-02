@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { createElement, memo, useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
@@ -16,6 +16,29 @@ interface MarkdownProps {
   deferMs?: number;
   loadingLabel?: string;
   onA2uiAction?: (action: A2uiAction) => void;
+  onAnnotateBlock?: (block: { blockId: string; blockText: string; blockIndex: number }) => void;
+  annotationStatus?: Record<string, "open" | "applied">;
+  annotationMode?: boolean;
+  activeAnnotationId?: string;
+}
+
+function textFromNode(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textFromNode).join("");
+  if (node && typeof node === "object" && "props" in node) {
+    const props = (node as { props?: { children?: ReactNode } }).props;
+    return textFromNode(props?.children);
+  }
+  return "";
+}
+
+function blockIdFor(text: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `block_${(hash >>> 0).toString(16)}`;
 }
 
 /** 从纯文本中移除所有 `<!--a2ui:xxx-->` 注释标记。 */
@@ -28,9 +51,59 @@ function makeMdComponents(
   a2uiSurface: A2uiSurface | undefined,
   rewriteSrc: ((src: string) => string) | undefined,
   onAction: ((action: A2uiAction) => void) | undefined,
+  onAnnotateBlock: ((block: { blockId: string; blockText: string; blockIndex: number }) => void) | undefined,
+  annotationStatus: Record<string, "open" | "applied"> | undefined,
+  annotationMode: boolean,
+  activeAnnotationId: string | undefined,
+  nextBlockIndex: () => number,
 ): Components {
+  const annotatable =
+    (tag: string) =>
+    ({ children, node: _node, ...rest }: { children?: ReactNode; node?: unknown } & Record<string, unknown>) => {
+      if (!onAnnotateBlock) return createElement(tag, rest, children);
+      const blockText = textFromNode(children).trim();
+      if (!blockText) return createElement(tag, rest, children);
+      const blockId = blockIdFor(blockText);
+      const blockIndex = nextBlockIndex();
+      const status = annotationStatus?.[blockId];
+      const className = [
+        typeof rest.className === "string" ? rest.className : "",
+        status ? `annotated-block annotation-${status}` : "",
+        annotationMode ? "annotatable-block" : "",
+        blockId === activeAnnotationId ? "annotation-active" : "",
+      ].filter(Boolean).join(" ") || undefined;
+      return createElement(
+        tag,
+        {
+          ...rest,
+          className,
+          id: `annotation-${blockId}`,
+          "data-block-id": blockId,
+          "data-block-text": blockText,
+          "data-block-index": String(blockIndex),
+          title: annotationMode ? "点击添加批注" : undefined,
+          onClick: annotationMode
+            ? () => onAnnotateBlock({ blockId, blockText, blockIndex })
+            : undefined,
+          onContextMenu: (event: React.MouseEvent) => {
+            event.preventDefault();
+            onAnnotateBlock({ blockId, blockText, blockIndex });
+          },
+        },
+        children,
+      );
+    };
+
   return {
-    img: ({ src, alt, ...rest }) => {
+    p: annotatable("p"),
+    li: annotatable("li"),
+    h1: annotatable("h1"),
+    h2: annotatable("h2"),
+    h3: annotatable("h3"),
+    h4: annotatable("h4"),
+    h5: annotatable("h5"),
+    h6: annotatable("h6"),
+    img: ({ src, alt, ...rest }: { src?: string; alt?: string } & Record<string, unknown>) => {
       const s = typeof src === "string" ? src : "";
       if (a2uiSurface) {
         return renderChartImg({ src: s, alt: alt ?? "", a2uiSurface, rewriteSrc, onAction });
@@ -39,7 +112,7 @@ function makeMdComponents(
       const resolved = typeof src === "string" && rewriteSrc ? rewriteSrc(s) : s;
       return <img src={resolved} alt={alt ?? ""} loading="lazy" {...rest} />;
     },
-  };
+  } as unknown as Components;
 }
 
 /** 将 Markdown 文本按 `<!--a2ui:component_id-->` 切分为 Markdown 段落 + A2UI 组件交替渲染。 */
@@ -49,12 +122,18 @@ function renderSegments(
   rewriteSrc: ((src: string) => string) | undefined,
   onAction: ((action: A2uiAction) => void) | undefined,
   enableHighlight: boolean,
+  onAnnotateBlock: ((block: { blockId: string; blockText: string; blockIndex: number }) => void) | undefined,
+  annotationStatus: Record<string, "open" | "applied"> | undefined,
+  annotationMode: boolean,
+  activeAnnotationId: string | undefined,
 ): ReactNode {
   const segments: ReactNode[] = [];
   const regex = /<!--a2ui:([\w.:-]+)-->/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
+  let blockIndex = 0;
+  const nextBlockIndex = () => blockIndex++;
 
   const pushMarkdown = (markdown: string) => {
     if (!markdown.trim()) return;
@@ -63,7 +142,16 @@ function renderSegments(
         key={key++}
         remarkPlugins={[remarkGfm]}
         rehypePlugins={enableHighlight ? [rehypeHighlight] : []}
-        components={makeMdComponents(a2uiSurface, rewriteSrc, onAction)}
+        components={makeMdComponents(
+          a2uiSurface,
+          rewriteSrc,
+          onAction,
+          onAnnotateBlock,
+          annotationStatus,
+          annotationMode,
+          activeAnnotationId,
+          nextBlockIndex,
+        )}
       >
         {markdown}
       </ReactMarkdown>,
@@ -106,9 +194,15 @@ function MarkdownImpl({
   deferMs = 300,
   loadingLabel = "正在处理内容…",
   onA2uiAction,
+  onAnnotateBlock,
+  annotationStatus,
+  annotationMode = false,
+  activeAnnotationId,
 }: MarkdownProps) {
   const [ready, setReady] = useState(!deferRender);
   const hasA2uiMarkers = a2uiSurface && children.includes("<!--a2ui:");
+  let blockIndex = 0;
+  const nextBlockIndex = () => blockIndex++;
 
   useEffect(() => {
     if (!deferRender) {
@@ -122,12 +216,31 @@ function MarkdownImpl({
 
   const content = ready ? (
     hasA2uiMarkers ? (
-      renderSegments(children, a2uiSurface!, rewriteSrc, onA2uiAction, enableHighlight)
+      renderSegments(
+        children,
+        a2uiSurface!,
+        rewriteSrc,
+        onA2uiAction,
+        enableHighlight,
+        onAnnotateBlock,
+        annotationStatus,
+        annotationMode,
+        activeAnnotationId,
+      )
     ) : (
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={enableHighlight ? [rehypeHighlight] : []}
-        components={makeMdComponents(a2uiSurface, rewriteSrc, onA2uiAction)}
+        components={makeMdComponents(
+          a2uiSurface,
+          rewriteSrc,
+          onA2uiAction,
+          onAnnotateBlock,
+          annotationStatus,
+          annotationMode,
+          activeAnnotationId,
+          nextBlockIndex,
+        )}
       >
         {stripA2uiMarkers(children)}
       </ReactMarkdown>

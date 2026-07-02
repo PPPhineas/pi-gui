@@ -3,7 +3,6 @@ import {
   Upload,
   Play,
   Square,
-  Download,
   AlertCircle,
   ChevronRight,
   Brain,
@@ -11,14 +10,12 @@ import {
   CheckCircle2,
   Bug,
 } from "lucide-react";
-import { Markdown } from "../components/Markdown";
+import { RiskReportViewer } from "../components/RiskReportViewer";
 import {
   streamRiskReport,
   sendA2uiAction,
   getApiBaseUrl,
   setApiBaseUrl,
-  absStatic,
-  getBundleUrl,
   type RiskReportRequest,
   type RiskReportResponse,
 } from "../lib/risk-api";
@@ -179,7 +176,6 @@ export function RiskPanel() {
   const running = phase === "running";
   const level = report?.judgement?.overall_risk?.level ?? "—";
   const figs = report ? Object.entries(report.figures ?? {}) : [];
-  const atts = report ? Object.entries(report.attachments ?? {}) : [];
   const mdBig = report ? report.report_markdown.length > BIG_REPORT_BYTES : false;
   const hasA2uiContent = (a2uiSurface?.components.length ?? 0) > 0;
 
@@ -285,7 +281,12 @@ export function RiskPanel() {
             <div className="risk-stages">
               {stages.map((s, i) => (
                 <div key={i} className="risk-stage-line">
-                  <CheckCircle2 size={13} className="tool-icon ok" /> {s}
+                  {running && i === stages.length - 1 ? (
+                    <span className="risk-stage-dot" />
+                  ) : (
+                    <CheckCircle2 size={13} className="tool-icon ok" />
+                  )}
+                  {s}
                 </div>
               ))}
               {running && (
@@ -329,26 +330,6 @@ export function RiskPanel() {
               </div>
             </div>
 
-            <div className="risk-actions">
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => void downloadFile(getBundleUrl(report.report_id), `${report.report_id}.zip`)}
-              >
-                <Download size={14} /> 导出离线包
-              </button>
-              {atts.map(([name, url]) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => void downloadFile(absStatic(url), name)}
-                >
-                  <Download size={14} /> 导出{name}
-                </button>
-              ))}
-            </div>
-
             {mdBig && !forceBig ? (
               <div className="risk-hint warn">
                 报告较大（
@@ -363,17 +344,15 @@ export function RiskPanel() {
                 </button>
               </div>
             ) : (
-              <Markdown
-                rewriteSrc={absStatic}
-                a2uiSurface={hasA2uiContent ? a2uiSurface ?? undefined : undefined}
+              <RiskReportViewer
+                reportId={report.report_id}
+                markdown={report.report_markdown}
+                chartSurface={hasA2uiContent ? a2uiSurface : null}
+                attachments={report.attachments ?? {}}
                 onA2uiAction={handleA2uiAction}
-                enableHighlight={false}
-                deferRender
-                deferMs={300}
-                loadingLabel="正在处理报告正文…"
-              >
-                {report.report_markdown}
-              </Markdown>
+                onDownload={(url, suggestedName) => void downloadFile(url, suggestedName)}
+                onToast={pushToast}
+              />
             )}
 
             {/* ── 调试面板 ── */}

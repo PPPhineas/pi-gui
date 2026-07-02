@@ -30,8 +30,8 @@ interface MapPoint {
 
 interface ChartMapProps {
   center: [number, number];
-  zoneBoundary: [number, number][];
-  points: MapPoint[];
+  zoneBoundary?: [number, number][];
+  points?: MapPoint[];
   clusterHulls?: [number, number][][];
   hotspotGrid?: { lon: number[]; lat: number[]; z: number[] };
 }
@@ -113,21 +113,25 @@ export function ChartMap({ component }: { component: A2uiComponent }) {
     }
 
     // 核密度热点 grid
-    if (hotspotGrid?.lon) {
+    if (hotspotGrid?.lon?.length && hotspotGrid.lat?.length && hotspotGrid.z?.length) {
       const { lon, lat, z } = hotspotGrid;
       const zMax = Math.max(...z, 0.01);
       series.push({
         type: "scatter",
         symbolSize: (_val: number[]) => 3,
-        data: lon.map((_, i) => [lon[i], lat[i], Math.min(z[i] / zMax, 1)]),
+        data: lon
+          .map((_, i) => [lon[i], lat[i], Math.min((z[i] ?? 0) / zMax, 1)])
+          .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y)),
         itemStyle: { color: "rgba(15,108,189,0.4)" },
         silent: true,
         name: "核密度",
       } as never);
     }
 
-    const allLons = pts.map((p) => p.lon);
-    const allLats = pts.map((p) => p.lat);
+    const boundaryLons = zoneBoundary?.map(([lon]) => lon) ?? [];
+    const boundaryLats = zoneBoundary?.map(([, lat]) => lat) ?? [];
+    const allLons = [...pts.map((p) => p.lon), ...boundaryLons];
+    const allLats = [...pts.map((p) => p.lat), ...boundaryLats];
     const lonMin = Math.min(...allLons, center[0] - 0.3);
     const lonMax = Math.max(...allLons, center[0] + 0.3);
     const latMin = Math.min(...allLats, center[1] - 0.3);

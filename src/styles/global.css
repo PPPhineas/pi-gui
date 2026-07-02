@@ -378,6 +378,10 @@ button:focus-visible {
 .chart-map.a2ui-chart {
   height: 240px;
 }
+.chart-line.a2ui-chart,
+.chart-barLine.a2ui-chart {
+  height: 300px;
+}
 
 /* ===== A2UI 泛化组件 ===== */
 
@@ -455,11 +459,37 @@ button:focus-visible {
   text-align: left;
   color: var(--text);
 }
+.a2ui-list-row:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-tint);
+}
 .a2ui-list-row:hover {
   background: var(--surface-2);
 }
 .a2ui-list-cell {
   font-size: 13px;
+}
+.a2ui-list-cell.markdown {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.a2ui-list-cell.markdown p {
+  margin: 0;
+}
+.a2ui-list-cell.markdown table {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.a2ui-list-cell.markdown th,
+.a2ui-list-cell.markdown td {
+  border: 1px solid var(--border-strong);
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
 }
 .cell-code {
   font-family: ui-monospace, "Cascadia Code", monospace;
@@ -482,7 +512,13 @@ button:focus-visible {
   font-size: 13px;
   line-height: 1.55;
   color: var(--text);
-  padding: 4px 0;
+  padding: 0;
+}
+.generic-text .a2ui-text > :first-child {
+  margin-top: 0;
+}
+.generic-text .a2ui-text > :last-child {
+  margin-bottom: 0;
 }
 .a2ui-text.markdown p {
   margin: 6px 0;
@@ -493,6 +529,20 @@ button:focus-visible {
 }
 .a2ui-text.markdown li {
   margin: 2px 0;
+}
+.a2ui-text.markdown table {
+  display: block;
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.a2ui-text.markdown th,
+.a2ui-text.markdown td {
+  border: 1px solid var(--border-strong);
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
 }
 
 /* Image */
@@ -510,11 +560,16 @@ button:focus-visible {
 /* Markdown 内联图表（A2UI 替换渲染） */
 .a2ui-inline-chart {
   margin: 12px auto;
-  max-width: 440px;
+  width: 100%;
+  max-width: 760px;
   min-height: 160px;
 }
+.a2ui-inline-chart:has(.chart-line),
+.a2ui-inline-chart:has(.chart-barLine) {
+  max-width: 920px;
+}
 .a2ui-chart-overlay {
-  overflow: hidden;
+  overflow: visible;
 }
 .a2ui-chart-overlay .a2ui-chart {
   border: none;
@@ -581,3 +636,5 @@ button:focus-visible {
   overflow-x: auto;
   max-height: 360px;
 }
+
+

@@ -1,5 +1,314 @@
 # Changelog — A2UI 接入
 
+## 2026-07-01 — 切换 pi 默认模型到院内 DS4 Flash
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `extensions/ds4-flash-provider.ts` | 新增 pi extension，注册院内 OpenAI-compatible `ds4-flash` provider，base URL 指向院内 `/xinfer/v1`，模型为 `deepseek-v4-flash` |
+| `src/panels/PiChatPanel.tsx` | 默认启动参数加载 DS4 Flash provider extension，并通过环境变量注入院内密钥，默认选择 `ds4-flash/deepseek-v4-flash` |
+| `package.json` | electron-builder 文件清单加入 `extensions/**/*`，避免打包时遗漏本地 provider extension |
+
+### 验证
+
+- `npm run build` 通过。
+- `pi --extension ... --list-models ds4` 可列出 `ds4-flash/deepseek-v4-flash`（沙箱下有用户目录 lock 权限警告）。
+
+## 2026-06-29 — 优化 A2UI 图表悬浮提示空间
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/a2ui/catalog/Chart.tsx` | 统一 ECharts tooltip 配置，允许浮层跳出图表容器并限制最大宽度、自动换行，避免鼠标悬停信息卡片被裁剪 |
+| `src/styles/global.css` | 放宽 Markdown 内联 A2UI 图表最大宽度；折线/柱线组合图最大宽度提升到 920px，并允许 overlay overflow 可见 |
+
+### 验证
+
+- `npm run build` 通过。
+- `pi --extension ... --list-models ds4` 可列出 `ds4-flash/deepseek-v4-flash`（沙箱下有用户目录 lock 权限警告）。
+
+## 2026-06-29 — A2UI 图表支持折线与柱线组合
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/a2ui/catalog/Chart.tsx` | 注册 ECharts `LineChart`，新增 `chartType: "line"` 与 `chartType: "barLine"` 渲染器，支持重点点位趋势折线图和雨量-变形双轴图 |
+| `src/styles/global.css` | 为 `.chart-line.a2ui-chart`、`.chart-barLine.a2ui-chart` 设置 300px 高度，避免时序图在报告内联预览中被压缩 |
+
+### 验证
+
+- `npm run build` 通过。
+- `pi --extension ... --list-models ds4` 可列出 `ds4-flash/deepseek-v4-flash`（沙箱下有用户目录 lock 权限警告）。
+
+## 2026-06-17 — 修复裸 Shapefile 解析 API 调用
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/geo-import.ts` | `shpjs@6` 的 `parseShp` 改为使用命名导出，修复上传 `.shp` 文件时报 `shp.parseShp is not a function` |
+
+## 2026-06-17 — 修复切会话后报告历史版本清单丢失
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 报告版本缓存升级为保存版本清单、当前选中版本、各版本正文与附件，并跳过挂载时首次空保存；修订成功后立即把新版本写入本地版本清单，避免切换会话返回后只剩最新版 |
+
+## 2026-06-17 — 持久化报告历史版本正文
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 报告各版本正文与附件按 `reportId` 写入 localStorage，切换会话返回后仍可从本地缓存切换查看历史版本，避免后端只返回最新版正文时旧版本内容丢失 |
+
+## 2026-06-17 — 批注定位支持跳转到修订后段落
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/Markdown.tsx` | 为可批注正文块增加 `data-block-index`，批注创建时记录正文块序号 |
+| `src/components/RiskReportViewer.tsx` | 批注定位在原 id 和文本相似匹配失败后，按原正文块序号跳转到新版报告中的对应段落，支持正文被改写后的定位 |
+
+## 2026-06-17 — 修复批注缓存被空状态覆盖
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 报告组件挂载或 reportId 切换时跳过批注加载前的首次保存，避免空批注状态覆盖 localStorage 中已持久化的历史批注 |
+
+## 2026-06-17 — 持久化报告批注状态
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 批注列表按 `reportId` 写入 localStorage 并在报告重新挂载时恢复，避免切换会话返回后历史批注信息丢失 |
+
+## 2026-06-17 — 修复已应用批注无法定位正文
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/Markdown.tsx` | 为可批注正文块补充 `data-block-text`，供批注提交生成新版报告后进行文本回退定位 |
+| `src/components/RiskReportViewer.tsx` | 批注卡点击定位先按原 block id 查找，找不到时根据批注原文匹配当前报告中最接近的正文块并滚动定位，修复已应用批注因正文改写无法跳转的问题 |
+
+## 2026-06-17 — 让 agent 记住前端生成的风险报告
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/conversation-reducer.ts` | 新增隐藏 `risk-context` 会话项并持久化，用于保存前端上传文件并调用后端生成报告后的精简上下文 |
+| `src/panels/PiChatPanel.tsx` | 报告完成后从后端 payload 生成 reportId、点位数、风险等级、重点点位和建议等上下文；后续发送普通 chat 时透明附加给 pi agent，UI 仍只显示用户原始输入 |
+
+## 2026-06-17 — 修复报告后继续对话切会话丢失
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/conversation-reducer.ts` | 会话 localStorage 缓存从仅保存报告/A2UI 扩展为保存完整前端对话快照；切换会话恢复时若本地快照包含比 pi 会话文件更多的已显示 chat 内容，则优先恢复快照，避免报告输出后继续对话在快速切换会话时丢失 |
+
+## 2026-06-17 — 修复重点关注点位表格 raw Markdown
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/a2ui/catalog/List.tsx` | 通用 A2UI 列表单元格检测到 Markdown 表格语法时改用 `react-markdown` + `remark-gfm` 渲染，并将行容器改为可访问的 `div role="button"`，允许单元格内合法承载表格块 |
+| `src/styles/global.css` | 增加列表单元格内 Markdown 表格样式和键盘焦点样式，避免重点关注点位表格撑破卡片 |
+
+## 2026-06-17 — 修复 A2UI 文本 Markdown 表格渲染
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/a2ui/catalog/Text.tsx` | A2UI 文本组件从简化手写 Markdown 渲染改为 `react-markdown` + `remark-gfm`，补齐表格等 GFM 语法支持 |
+| `src/styles/global.css` | 增加 A2UI 文本卡片内 Markdown 表格的边框、内边距与横向滚动样式 |
+
+## 2026-06-16 — 移除报告 A2UI 空白占位
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 报告结构化卡片区不再把 `map` 当作普通卡片展示，避免地图空数据在“分级建议措施”和“数据局限说明”之间形成空白块 |
+| `src/panels/PiChatPanel.tsx` | 对话内联 A2UI 类型判断同步把 `map` 归为图表类，不作为提前展示卡片 |
+| `src/lib/a2ui/A2uiRenderer.tsx` | 增加空数据组件过滤，card/list/text/image 缺少可渲染数据时不再留下外层空白 wrapper |
+
+## 2026-06-16 — 修复数据局限说明卡片内容错位
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/a2ui/catalog/Text.tsx` | `text` 类型 A2UI 组件改为完整卡片结构，`text_limitations` 默认标题为“数据局限说明”，内容渲染在卡片内部 |
+| `src/styles/global.css` | 调整文本卡片内边距和首尾段落间距，避免正文看起来脱离卡片 |
+
+## 2026-06-16 — 持久化上传组件提交状态
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/a2ui/catalog/FileUpload.tsx` | 上传组件支持从 `props.submitted` 恢复“已提交生成报告”状态，生成报告动作携带 submitted 标记 |
+| `src/lib/conversation-reducer.ts` | 新增 `mark-geo-upload-submitted` 动作，把当前会话中的 geo-upload surface 标记为已提交并随会话持久化 |
+| `src/panels/PiChatPanel.tsx` | 点击上传卡片“生成报告”时同步标记上传组件已提交，切换会话再回来不再回退到可上传状态 |
+
+## 2026-06-16 — A2UI 卡片等待报告整体展示
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/panels/PiChatPanel.tsx` | 对话内联研判先缓存 SSE `a2ui` 事件，等 `done` 后再随报告处理状态挂入，避免 AI 研判卡片早于报告正文展示 |
+| `src/components/RiskReportViewer.tsx` | 报告查看器统一在正文准备完成后展示非图表 A2UI 卡片、正文、批注与导出操作 |
+| `src/App.css` | 增加报告内 A2UI 卡片区间距 |
+
+## 2026-06-16 — 报告查看器整体等待后展示
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 报告正文未准备完毕时整个查看器只显示处理中提示，版本栏、批注栏、导出按钮和正文等内容准备完成后再一次性展示 |
+
+## 2026-06-16 — 上传组件生成后锁定状态
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/a2ui/catalog/FileUpload.tsx` | 点击“生成报告”后上传组件进入提交状态，只显示“已提交生成报告”提示，不再回退到上传/重新选择状态 |
+
+## 2026-06-16 — 避免批注输入触发图表重绘
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 将报告正文渲染拆为 memo 组件，批注卡片输入仅更新右侧批注栏，不再触发 Markdown/A2UI/ECharts 预览重绘 |
+
+## 2026-06-16 — 报告内容统一渲染后展示
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 报告正文、A2UI 图表和批注栏改为外层统一等待渲染准备，完成后整体展示，避免内容逐块露出 |
+| `src/App.css` | 新增报告正文统一处理中的 loading 样式 |
+
+## 2026-06-16 — 优化流式阶段进行中状态
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/panels/PiChatPanel.tsx` | 对话内联研判阶段的最后一项在运行中显示闪烁绿点，有后续报告结果后再显示完成符号 |
+| `src/panels/RiskPanel.tsx` | 独立研判面板阶段进度同步使用运行中闪烁绿点、已完成阶段显示完成符号 |
+| `src/App.css` | 新增与完成图标同尺寸的绿色闪烁圆点动画 |
+
+## 2026-06-16 — 批注卡片支持正文定位
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/Markdown.tsx` | 为可批注正文块添加稳定 DOM id，供批注卡片定位 |
+| `src/components/RiskReportViewer.tsx` | 点击右侧批注卡时滚动到对应正文段落并设置当前高亮 |
+
+## 2026-06-16 — 精简批注应用处理中反馈
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 移除批注栏内额外处理中提示，仅保留提交按钮上的旋转动画和状态文案 |
+| `src/App.css` | 移除不再使用的批注栏处理中提示样式 |
+
+## 2026-06-16 — 批注应用增加处理中反馈
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 应用批注生成新版时显示旋转图标和“正在生成新版…”状态，并禁用批注输入/删除防止重复提交 |
+| `src/App.css` | 新增批注栏处理中提示样式 |
+
+## 2026-06-16 — 批注改为右侧多条旁注
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 批注模式改为 Word 式右侧批注栏：点击多个正文块会生成多个批注卡，可一次填写多条并统一提交生成新版 |
+| `src/components/Markdown.tsx` | 增加当前批注块高亮参数，正文块点击后与右侧批注卡联动 |
+| `src/App.css` | 新增正文与右侧批注栏双栏布局、批注卡、当前块高亮和窄屏回退样式 |
+
+## 2026-06-16 — 修复批注模式无法输入
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 批注不再依赖 `window.prompt`，改为报告底部内联输入表单，点击批注块后可见填写并保存 |
+| `src/components/Markdown.tsx` | 批注模式扩展到标题、段落和列表项，点击可选中批注块，右键入口继续保留 |
+| `src/App.css` | 增加批注输入表单与选中段落反馈样式 |
+
+## 2026-06-16 — 增加可见批注模式入口
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 在报告工具栏增加“批注模式”按钮，开启后点击报告段落即可添加批注意见 |
+| `src/components/Markdown.tsx` | 支持批注模式下段落点击触发批注，同时保留右键批注入口 |
+| `src/App.css` | 增加批注模式下段落 hover 与指针反馈样式 |
+
+## 2026-06-16 — 移除固定经度区间提示
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/geo-import.ts` | 移除上传选区时 100–110°E 固定经度区间软提示，避免全国或非该区间数据误报；保留经纬度范围和 `(0,0)` 脏坐标提示 |
+
+## 2026-06-16 — 增加报告压缩包导出入口
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/components/RiskReportViewer.tsx` | 在报告数据导出区增加“导出压缩包”按钮，复用当前版本 `bundle` zip 导出地址 |
+| `src/lib/a2ui/catalog/ExportPrompt.tsx` | 将报告导出提示文案改为“导出压缩包”，明确导出内容为 zip 包 |
+
+## 2026-06-16 — 补齐灾圈研判前端对接契约
+
+### 修改
+
+| 文件 | 说明 |
+|---|---|
+| `src/lib/risk-api.ts` | 补齐报告版本查询、批注修订、按 `version_id` 导出离线包的 API 类型与 client 函数 |
+| `src/lib/geo-import.ts` | 恢复对接文档要求的 100–110°E 经度软提示，并保留经纬度范围与 `(0,0)` 脏坐标提示 |
+| `src/components/Markdown.tsx` | 增加风险报告段落级右键批注锚点与 open/applied 批注标记渲染 |
+| `src/components/RiskReportViewer.tsx` | 新增复用报告查看器，统一处理版本刷新/切换、批注提交生成新版、按当前版本导出离线包和附件下载 |
+| `src/panels/PiChatPanel.tsx` | 对话内联研判报告改用统一查看器，支持版本、批注和按版本导出 |
+| `src/panels/RiskPanel.tsx` | 独立研判面板改用统一查看器，复用批注修订、版本与导出逻辑 |
+| `src/lib/a2ui/catalog/Image.tsx` | A2UI image 组件对 `/static/...` 等相对资源统一拼接 `API_BASE_URL` |
+| `src/lib/a2ui/catalog/List.tsx` | A2UI list 组件支持后端下发的 `props.title`，避免标题写死 |
+| `src/lib/a2ui/catalog/ChartMap.tsx` | A2UI map 组件兼容文档承诺的无 `points` 数据场景，按边界与热点网格稳定渲染 |
+| `src/App.css` | 新增报告版本栏、段落批注标记与批注列表样式 |
+
 ## 2026-06-16 — 清理默认开发密钥
 
 ### 修改
@@ -359,3 +668,15 @@ Markdown 报告含 ![type](...chart_type_distribution.png)
 | `src-tauri/` | Electron 版本不再需要 Rust/Tauri 桥接层 |
 | `.cargo/` | Electron 版本不再需要 Cargo 配置 |
 | `public/tauri.svg` | 移除 Tauri 模板资源 |
+
+
+
+
+
+
+
+
+
+
+
+

@@ -16,6 +16,28 @@ function useDataModel(): Record<string, unknown> {
   return useContext(DataModelCtx);
 }
 
+function hasRenderablePayload(component: A2uiComponent): boolean {
+  const props = component.props ?? {};
+  if (component.type === "card" || component.type === "risk_card" || component.type === "hazard_card") {
+    return Array.isArray(props.fields) && props.fields.length > 0;
+  }
+  if (component.type === "list" || component.type === "key_points_list" || component.type === "recommendation_actions") {
+    const groups = Array.isArray(props.groups) ? props.groups : [];
+    const rows = Array.isArray(props.rows) ? props.rows : [];
+    return rows.length > 0 || groups.some((group) => {
+      const items = (group as { items?: unknown }).items;
+      return Array.isArray(items) && items.length > 0;
+    });
+  }
+  if (component.type === "text") {
+    return typeof props.content === "string" && props.content.trim().length > 0;
+  }
+  if (component.type === "image") {
+    return typeof props.src === "string" && props.src.trim().length > 0;
+  }
+  return true;
+}
+
 function RenderComponent({
   component,
   index,
@@ -25,6 +47,7 @@ function RenderComponent({
   index: Map<string, A2uiComponent>;
   onAction: (action: A2uiAction) => void;
 }) {
+  if (!hasRenderablePayload(component)) return null;
   const C = getCatalogComponent(component.type);
   const children = (component.children ?? [])
     .map((id) => index.get(id))

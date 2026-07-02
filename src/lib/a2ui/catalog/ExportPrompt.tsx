@@ -9,7 +9,7 @@ export function ExportPrompt({
   onAction: (action: A2uiAction) => void;
 }) {
   const title = String(component.props?.title ?? "报告预览已生成");
-  const message = String(component.props?.message ?? "是否需要导出完整离线包？");
+  const message = String(component.props?.message ?? "是否需要导出完整压缩包？");
   const reportId = typeof component.props?.reportId === "string" ? component.props.reportId : "";
 
   return (
@@ -32,7 +32,7 @@ export function ExportPrompt({
             })
           }
         >
-          <Download size={14} /> 导出
+          <Download size={14} /> 导出压缩包
         </button>
       </div>
     </div>

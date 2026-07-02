@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type { A2uiComponent, A2uiAction } from "../types";
 
 interface ListColumn {
@@ -18,10 +20,26 @@ interface ListGroup {
 }
 
 interface ListProps {
+  title?: string;
   columns?: ListColumn[];
   rows?: ListRow[];
   groups?: ListGroup[];
   maxDisplay?: number;
+}
+
+function containsMarkdownTable(text: string): boolean {
+  return /\n\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*\n/.test(text);
+}
+
+function MarkdownCell({ value, className }: { value: string; className: string }) {
+  if (!containsMarkdownTable(value)) {
+    return <span className={className}>{value || "—"}</span>;
+  }
+  return (
+    <div className={`${className} markdown`}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
+    </div>
+  );
 }
 
 export function List({
@@ -32,13 +50,14 @@ export function List({
   onAction: (action: A2uiAction) => void;
 }) {
   const props = (component.props ?? {}) as Partial<ListProps>;
+  const title = props.title;
 
   // ── groups 模式（如 recommendation_actions） ──
   if (props.groups?.length) {
     return (
       <div className="a2ui-card generic-list groups">
         <div className="a2ui-card-head">
-          <span className="a2ui-card-label">分级建议措施</span>
+          <span className="a2ui-card-label">{title ?? "分级建议措施"}</span>
         </div>
         {props.groups.map((g) => {
           if (!g.items?.length) return null;
@@ -91,21 +110,30 @@ export function List({
   return (
     <div className="a2ui-card generic-list table">
       <div className="a2ui-card-head">
-        <span className="a2ui-card-label">列表（{rows.length}）</span>
+        <span className="a2ui-card-label">{title ?? `列表（${rows.length}）`}</span>
       </div>
       <div className="a2ui-list-rows">
         {visible.map((row, i) => (
-          <button
+          <div
             key={i}
             className="a2ui-list-row"
+            role="button"
+            tabIndex={0}
             onClick={() => handleRowClick(row, i)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              handleRowClick(row, i);
+            }}
           >
             {columns.map((col) => (
-              <span key={col.key} className={`a2ui-list-cell cell-${col.key}`}>
-                {row[col.key] ?? "—"}
-              </span>
+              <MarkdownCell
+                key={col.key}
+                className={`a2ui-list-cell cell-${col.key}`}
+                value={row[col.key] ?? ""}
+              />
             ))}
-          </button>
+          </div>
         ))}
       </div>
       {rows.length > limit && (
