@@ -24,6 +24,7 @@ import {
 } from "../lib/conversation-reducer";
 import { Markdown } from "../components/Markdown";
 import { RiskReportViewer } from "../components/RiskReportViewer";
+import { RiskConversationView } from "../components/RiskConversationView";
 import { PromptModal, ConfirmModal } from "../components/Modal";
 import { A2uiRenderer } from "../lib/a2ui";
 import { ErrorBoundary } from "../lib/a2ui/ErrorBoundary";
@@ -44,17 +45,6 @@ const STATUS_LABEL: Record<Status, string> = {
 const PINNED_KEY = "pi.pinnedSessions";
 const TRIGGER_MARKER = "[TRIGGER_GEO_UPLOAD]";
 
-function isChartType(type: string): boolean {
-  return type === "chart" || type.startsWith("chart_") || type === "map";
-}
-
-function isNotChartType(type: string): boolean {
-  return !isChartType(type);
-}
-
-function hasNonChartComponents(surface: A2uiSurface): boolean {
-  return surface.components.some((component) => isNotChartType(component.type));
-}
 
 function hasGeoUploadSurface(items: typeof initialConversation.items): boolean {
   return items.some((item) => item.kind === "a2ui" && item.surface.surfaceId === "geo-upload");
@@ -145,14 +135,17 @@ const RiskReportMessage = memo(function RiskReportMessage({
   onToast: (message: string) => void;
 }) {
   return (
-    <div className="msg msg-assistant">
-      <RiskReportViewer
-        reportId={reportId}
-        markdown={text}
-        chartSurface={chartSurface}
-        onDownload={onDownload}
-        onToast={onToast}
-      />
+    <div className="msg msg-assistant risk-report-message">
+      <details className="risk-report-details">
+        <summary>查看/导出完整上报报告</summary>
+        <RiskReportViewer
+          reportId={reportId}
+          markdown={text}
+          chartSurface={chartSurface}
+          onDownload={onDownload}
+          onToast={onToast}
+        />
+      </details>
     </div>
   );
 });
@@ -277,7 +270,6 @@ export function PiChatPanel() {
   const toastIdRef = useRef(0);
   const autoStartedRef = useRef(false);
   const riskAbortRef = useRef<AbortController | null>(null);
-  const pendingRiskSurfaceRef = useRef<A2uiSurface | null>(null);
 
   // pi 流式输出完成后，扫描回复中是否包含 TRIGGER_MARKER
   useEffect(() => {
@@ -612,7 +604,6 @@ export function PiChatPanel() {
       if (riskAbortRef.current) return;
       const ac = new AbortController();
       riskAbortRef.current = ac;
-      pendingRiskSurfaceRef.current = null;
       try {
         await streamRiskReport(
           { geometry: { kind: "polygon", coordinates } },
@@ -625,39 +616,41 @@ export function PiChatPanel() {
                     event: { type: "stage", text: String(payload.msg ?? "") },
                   });
                   break;
+                case "conversation":
+                  dispatch({
+                    type: "risk-event",
+                    event: { type: "conversation", payload },
+                  });
+                  break;
                 case "a2ui":
-                  pendingRiskSurfaceRef.current = payload as unknown as A2uiSurface;
+                  dispatch({
+                    type: "risk-event",
+                    event: { type: "a2ui", payload },
+                  });
                   break;
                 case "done": {
                   const r = payload as Record<string, unknown>;
                   if (r.report_markdown) {
                     const report = r as unknown as RiskReportResponse;
-                    if (pendingRiskSurfaceRef.current) {
+                    if (report.conversation) {
                       dispatch({
                         type: "risk-event",
-                        event: { type: "a2ui", payload: pendingRiskSurfaceRef.current },
+                        event: { type: "conversation", payload: report.conversation },
                       });
                     }
                     dispatch({
-                      type: "risk-event",
-                      event: { type: "report-pending", text: "正在处理报告正文…" },
+                      type: "set-risk-context",
+                      text: buildRiskContext(report),
+                      reportId: report.report_id,
                     });
-                    window.setTimeout(() => {
-                      dispatch({
-                        type: "set-risk-context",
-                        text: buildRiskContext(report),
-                        reportId: report.report_id,
-                      });
-                      dispatch({
-                        type: "risk-event",
-                        event: { type: "report", text: String(r.report_markdown), payload: r },
-                      });
-                    }, 600);
+                    dispatch({
+                      type: "risk-event",
+                      event: { type: "report", text: String(r.report_markdown), payload: r },
+                    });
                   }
                   break;
                 }
                 case "error":
-                  pendingRiskSurfaceRef.current = null;
                   dispatch({
                     type: "risk-event",
                     event: { type: "error", text: String((payload as Record<string, unknown>).msg ?? "") },
@@ -670,15 +663,13 @@ export function PiChatPanel() {
         );
       } catch (err) {
         if (!ac.signal.aborted) {
-          pendingRiskSurfaceRef.current = null;
           dispatch({
             type: "risk-event",
             event: { type: "error", text: String(err) },
           });
         }
       } finally {
-        pendingRiskSurfaceRef.current = null;
-        riskAbortRef.current = null;
+          riskAbortRef.current = null;
       }
     },
     [dispatch],
@@ -878,21 +869,12 @@ export function PiChatPanel() {
                     </details>
                   );
                 case "a2ui":
-                  if (!hasNonChartComponents(item.surface)) return null;
-                  if (
-                    item.surface.surfaceId !== "geo-upload" &&
-                    conversation.items
-                      .slice(i + 1)
-                      .some((later) => later.kind === "risk-report" || later.kind === "risk-rendering")
-                  ) {
-                    return null;
-                  }
+                  if (!item.surface.components.length) return null;
                   return (
                     <div key={i} className="msg msg-a2ui">
                       <ErrorBoundary>
                         <A2uiRenderer
                           surface={item.surface}
-                          filter={isNotChartType}
                           onAction={(act: A2uiAction) => {
                             if (act.action === "export_report") {
                               const payload = act.payload as { reportId?: string } | undefined;
@@ -943,6 +925,15 @@ export function PiChatPanel() {
                       </div>
                     );
                   }
+                case "risk-conversation":
+                  return (
+                    <div key={i} className="msg msg-risk-conversation">
+                      <RiskConversationView
+                        result={item.result}
+                        onQuickReply={(nextPrompt) => setPrompt(nextPrompt)}
+                      />
+                    </div>
+                  );
                 case "risk-rendering":
                   return (
                     <div key={i} className="msg msg-assistant">
@@ -1075,5 +1066,3 @@ export function PiChatPanel() {
     </>
   );
 }
-
-

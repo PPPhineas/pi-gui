@@ -53,6 +53,47 @@ export interface Judgement {
   data_limitations?: string[];
 }
 
+
+export interface ConversationSummaryCard {
+  label: string;
+  value: string;
+}
+
+export interface ConversationEvidenceGroup {
+  title: string;
+  items: string[];
+}
+
+export interface ConversationKeyPoint {
+  monitor_point_code: string;
+  risk_label?: string;
+  reason: string;
+  suggestion: string;
+  actions?: { id: string; label: string }[];
+}
+
+export interface ConversationTask {
+  priority: string;
+  task: string;
+}
+
+export interface ConversationQuickReply {
+  id: string;
+  label: string;
+  prompt: string;
+}
+
+export interface ConversationalResult {
+  mode: "chat_result";
+  report_id: string;
+  opening: string;
+  summary_cards: ConversationSummaryCard[];
+  evidence_groups: ConversationEvidenceGroup[];
+  key_points: ConversationKeyPoint[];
+  recommendation_tasks: ConversationTask[];
+  quick_replies: ConversationQuickReply[];
+  actions: { id: string; label: string }[];
+}
 export interface RiskReportResponse {
   report_id: string;
   point_count: number;
@@ -60,6 +101,7 @@ export interface RiskReportResponse {
   judgement?: Judgement;
   figures?: Record<string, string>;
   attachments?: Record<string, string>;
+  conversation?: ConversationalResult | null;
 }
 
 export interface RiskReportVersionMeta {

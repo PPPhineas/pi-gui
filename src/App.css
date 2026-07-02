@@ -805,6 +805,145 @@ details[open] > summary .chev {
   padding: 4px 0;
 }
 
+
+/* ===== 风险研判对话首屏 ===== */
+.msg-risk-conversation {
+  max-width: 100%;
+  padding: 0;
+}
+.risk-conversation-view {
+  width: min(100%, 980px);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.risk-conversation-opening {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text);
+}
+.risk-conversation-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+}
+.risk-conversation-stat {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  padding: 10px;
+}
+.risk-conversation-stat-value {
+  font-size: 20px;
+  font-weight: 650;
+  color: var(--accent);
+}
+.risk-conversation-stat-label {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.risk-conversation-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.risk-conversation-section-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+.risk-conversation-evidence {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+.risk-conversation-evidence-group,
+.risk-conversation-point,
+.risk-conversation-task {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  padding: 10px;
+}
+.risk-conversation-evidence-title {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text);
+}
+.risk-conversation-evidence ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.risk-conversation-points,
+.risk-conversation-tasks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+.risk-conversation-point-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.risk-conversation-code {
+  font-family: Consolas, "Courier New", monospace;
+  font-weight: 650;
+}
+.risk-conversation-badge,
+.risk-conversation-task span {
+  border-radius: 999px;
+  background: rgba(15, 108, 189, 0.12);
+  color: var(--accent);
+  padding: 2px 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.risk-conversation-reason {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.risk-conversation-suggestion,
+.risk-conversation-task p {
+  margin: 5px 0 0;
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.risk-conversation-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.risk-report-message {
+  max-width: min(100%, 980px);
+}
+.risk-report-details {
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  padding: 10px 12px;
+}
+.risk-report-details > summary {
+  cursor: pointer;
+  color: var(--text-dim);
+  font-size: 13px;
+  font-weight: 600;
+}
+.risk-report-details[open] > summary {
+  margin-bottom: 12px;
+  color: var(--text);
+}
 /* ===== 输入区 ===== */
 .composer {
   display: flex;
@@ -1332,4 +1471,3 @@ details[open] > summary .chev {
   gap: 8px;
   margin-top: 16px;
 }
-

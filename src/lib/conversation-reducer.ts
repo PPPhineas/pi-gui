@@ -1,10 +1,11 @@
 import type { PiEvent } from "./pi-rpc-client";
 import type { A2uiSurface } from "./a2ui";
+import type { ConversationalResult } from "./risk-api";
 
 // ── session 持久化（localStorage）──
 
 const STORAGE_PREFIX = "pi.sessionItems.";
-const FRONTEND_ONLY_KINDS = new Set<string>(["a2ui", "risk-stages", "risk-report", "risk-context"]);
+const FRONTEND_ONLY_KINDS = new Set<string>(["a2ui", "risk-stages", "risk-conversation", "risk-report", "risk-context"]);
 const PI_BACKED_KINDS = new Set<string>(["user", "assistant", "tool"]);
 const GEO_UPLOAD_SURFACE_ID = "geo-upload";
 
@@ -52,6 +53,7 @@ export type ConversationItem =
     }
   | { kind: "a2ui"; surface: A2uiSurface }
   | { kind: "risk-stages"; text: string }
+  | { kind: "risk-conversation"; result: ConversationalResult; reportId?: string }
   | { kind: "risk-rendering"; text: string }
   | { kind: "risk-report"; text: string; reportId?: string }
   | { kind: "risk-context"; text: string; reportId?: string };
@@ -468,6 +470,21 @@ export function conversationReducer(
                 kind: "risk-rendering" as const,
                 text: event.text || "正在处理报告正文…",
               },
+            ],
+          };
+        }
+        case "conversation": {
+          const result = event.payload as ConversationalResult | undefined;
+          if (!result?.opening) return state;
+          return {
+            ...state,
+            items: [
+              ...state.items.filter(
+                (item) =>
+                  item.kind !== "risk-rendering" &&
+                  !(item.kind === "risk-conversation" && item.reportId === result.report_id),
+              ),
+              { kind: "risk-conversation" as const, result, reportId: result.report_id },
             ],
           };
         }

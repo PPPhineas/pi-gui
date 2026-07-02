@@ -11,6 +11,7 @@ import {
   Bug,
 } from "lucide-react";
 import { RiskReportViewer } from "../components/RiskReportViewer";
+import { RiskConversationView } from "../components/RiskConversationView";
 import {
   streamRiskReport,
   sendA2uiAction,
@@ -18,11 +19,14 @@ import {
   setApiBaseUrl,
   type RiskReportRequest,
   type RiskReportResponse,
+  type ConversationalResult,
 } from "../lib/risk-api";
 import {
+  A2uiRenderer,
   type A2uiSurface,
   type A2uiAction,
 } from "../lib/a2ui";
+import { ErrorBoundary } from "../lib/a2ui/ErrorBoundary";
 import { isChartComponent } from "../lib/a2ui/ChartInline";
 import {
   parseGeoFile,
@@ -42,6 +46,7 @@ export function RiskPanel() {
   const [stages, setStages] = useState<string[]>([]);
   const [reasoning, setReasoning] = useState("");
   const [report, setReport] = useState<RiskReportResponse | null>(null);
+  const [conversation, setConversation] = useState<ConversationalResult | null>(null);
   const [forceBig, setForceBig] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
   const [a2uiSurface, setA2uiSurface] = useState<A2uiSurface | null>(null);
@@ -99,6 +104,9 @@ export function RiskPanel() {
         case "warn":
           pushToast(`提醒：${String(payload.msg ?? "")}`);
           break;
+        case "conversation":
+          setConversation(payload as unknown as ConversationalResult);
+          break;
         case "a2ui":
           setA2uiSurface(payload as unknown as A2uiSurface);
           break;
@@ -120,6 +128,7 @@ export function RiskPanel() {
     setStages([]);
     setReasoning("");
     setReport(null);
+    setConversation(null);
     setA2uiSurface(null);
     setForceBig(false);
     const ac = new AbortController();
@@ -127,6 +136,7 @@ export function RiskPanel() {
     try {
       const result = await streamRiskReport(req, { onEvent: handleEvent, signal: ac.signal });
       setReport(result);
+      if (result.conversation) setConversation(result.conversation);
       setPhase("done");
     } catch (err) {
       if (ac.signal.aborted) {
@@ -304,6 +314,21 @@ export function RiskPanel() {
                 <div className="thinking-body">{reasoning}</div>
               </details>
             )}
+          </div>
+        )}
+
+        {conversation && (
+          <RiskConversationView
+            result={conversation}
+            onQuickReply={(nextPrompt) => pushToast(`快捷追问：${nextPrompt}`)}
+          />
+        )}
+
+        {hasA2uiContent && a2uiSurface && (
+          <div className="risk-report-a2ui">
+            <ErrorBoundary>
+              <A2uiRenderer surface={a2uiSurface} onAction={handleA2uiAction} />
+            </ErrorBoundary>
           </div>
         )}
 
