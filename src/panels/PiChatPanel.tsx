@@ -212,7 +212,11 @@ const DEV_DEFAULTS = {
     "根据 GeoJSON/KML/Shapefile 生成风险报告。触发时回复格式必须是：先一句简短引导语，" +
     "然后单独一行 [TRIGGER_GEO_UPLOAD] 。只输出这两个内容，不要做任何分析。" +
     "如果用户是在咨询方法、流程、原理、需要哪些数据，或问“怎么/如何进行地质灾害分析”，" +
-    "不要输出 [TRIGGER_GEO_UPLOAD]，而是正常回答问题。",
+    "不要输出 [TRIGGER_GEO_UPLOAD]，而是正常回答问题。" +
+    "每次普通回答结束后，另起一行追加一个机器可读追问建议块，格式必须严格为：" +
+    "<followup_suggestions>[\"建议问题1\",\"建议问题2\",\"建议问题3\"]</followup_suggestions>。" +
+    "建议问题必须基于刚刚的回答动态生成，2到4个，简短、可点击追问；不要把这个块放进代码块，不要解释这个块。" +
+    "当且仅当触发上传流程并输出 [TRIGGER_GEO_UPLOAD] 时，不要输出 followup_suggestions。",
   ] as string[],
   cwd: "D:/vscodepojs/agents_work_space/pi",
   preset: "ds4-flash" as ProviderPreset,
@@ -837,7 +841,7 @@ export function PiChatPanel() {
                         </details>
                       )}
                       {item.text && (
-                        <Markdown>
+                        <Markdown onFollowupClick={(nextPrompt) => setPrompt(nextPrompt)}>
                           {item.text.replace(TRIGGER_MARKER, "")}
                         </Markdown>
                       )}

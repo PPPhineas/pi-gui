@@ -806,6 +806,48 @@ details[open] > summary .chev {
 }
 
 
+
+.markdown-followups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.markdown-followups span {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-dim);
+}
+.markdown-followups button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.markdown-followups button::after {
+  content: "↗";
+  margin-left: 3px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.markdown-followups button:hover {
+  color: var(--accent-press);
+  text-decoration: underline;
+}
+.markdown-followups button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
 /* ===== 风险研判对话首屏 ===== */
 .msg-risk-conversation {
   max-width: 100%;

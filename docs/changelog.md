@@ -1,5 +1,15 @@
 # Changelog — A2UI 接入
-## 2026-07-02 — 建议追问追加到对话结尾
+## 2026-07-02 — 普通对话动态生成追问建议
+
+**变更说明**:
+- `src/panels/PiChatPanel.tsx`: 扩展 pi system prompt，要求模型在每次普通回答末尾输出基于当前回答动态生成的 `<followup_suggestions>` JSON 块；触发上传流程时不输出该块。
+- `src/components/Markdown.tsx`: 解析并隐藏模型输出的追问建议块，在回复末尾渲染为可点击追问链接；流式过程中未闭合的建议块也会被隐藏。
+- `src/App.css`: 增加普通 Markdown 回复末尾建议追问链接样式。
+
+**验证**:
+- `npm run build` 通过；仍有 Vite 大 chunk 提醒。
+
+---## 2026-07-02 — 建议追问追加到对话结尾
 
 **变更说明**:
 - `src/components/RiskConversationView.tsx`: 将快捷追问从按钮组改为追加在对话结尾的“你可以继续问”链接组，点击后仍填入追问 prompt。

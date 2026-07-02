@@ -16,12 +16,38 @@ interface MarkdownProps {
   deferMs?: number;
   loadingLabel?: string;
   onA2uiAction?: (action: A2uiAction) => void;
+  onFollowupClick?: (prompt: string) => void;
   onAnnotateBlock?: (block: { blockId: string; blockText: string; blockIndex: number }) => void;
   annotationStatus?: Record<string, "open" | "applied">;
   annotationMode?: boolean;
   activeAnnotationId?: string;
 }
 
+
+const FOLLOWUP_BLOCK_RE = /<followup_suggestions>\s*([\s\S]*?)\s*<\/followup_suggestions>/gi;
+
+function extractFollowups(text: string): { markdown: string; followups: string[] } {
+  const followups: string[] = [];
+  const markdown = text.replace(FOLLOWUP_BLOCK_RE, (_match, raw: string) => {
+    const source = String(raw ?? "").trim();
+    try {
+      const parsed = JSON.parse(source) as unknown;
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          const value = String(item ?? "").trim();
+          if (value) followups.push(value);
+        }
+      }
+    } catch {
+      for (const line of source.split(/\r?\n/)) {
+        const value = line.replace(/^[-*\d.、\s]+/, "").trim();
+        if (value) followups.push(value);
+      }
+    }
+    return "";
+  });
+  return { markdown: markdown.replace(/<followup_suggestions>[\s\S]*$/i, ""), followups: [...new Set(followups)].slice(0, 4) };
+}
 function textFromNode(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(textFromNode).join("");
@@ -194,13 +220,15 @@ function MarkdownImpl({
   deferMs = 300,
   loadingLabel = "正在处理内容…",
   onA2uiAction,
+  onFollowupClick,
   onAnnotateBlock,
   annotationStatus,
   annotationMode = false,
   activeAnnotationId,
 }: MarkdownProps) {
   const [ready, setReady] = useState(!deferRender);
-  const hasA2uiMarkers = a2uiSurface && children.includes("<!--a2ui:");
+  const { markdown, followups } = extractFollowups(children);
+  const hasA2uiMarkers = a2uiSurface && markdown.includes("<!--a2ui:");
   let blockIndex = 0;
   const nextBlockIndex = () => blockIndex++;
 
@@ -217,7 +245,7 @@ function MarkdownImpl({
   const content = ready ? (
     hasA2uiMarkers ? (
       renderSegments(
-        children,
+        markdown,
         a2uiSurface!,
         rewriteSrc,
         onA2uiAction,
@@ -242,14 +270,28 @@ function MarkdownImpl({
           nextBlockIndex,
         )}
       >
-        {stripA2uiMarkers(children)}
+        {stripA2uiMarkers(markdown)}
       </ReactMarkdown>
     )
   ) : (
     <p className="markdown-loading">{loadingLabel}</p>
   );
 
-  return <div className="markdown">{content}</div>;
+  return (
+    <div className="markdown">
+      {content}
+      {onFollowupClick && followups.length > 0 && (
+        <div className="markdown-followups" aria-label="建议追问">
+          <span>你可以继续问：</span>
+          {followups.map((item) => (
+            <button key={item} type="button" onClick={() => onFollowupClick(item)} title={item}>
+              {item}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export const Markdown = memo(MarkdownImpl);
