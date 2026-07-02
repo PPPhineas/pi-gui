@@ -1,5 +1,14 @@
 # Changelog — A2UI 接入
+## 2026-07-02 — 建议追问改为右侧链接列
 
+**变更说明**:
+- `src/components/RiskConversationView.tsx`: 将快捷追问从按钮组改为独立的“你可以继续问”链接列，点击后仍填入追问 prompt。
+- `src/App.css`: 增加两列布局、链接态、hover/focus 和移动端折叠样式，让建议追问更接近 ChatGPT/千问的可点击追问提示。
+
+**验证**:
+- `npm run build` 通过；仍有 Vite 大 chunk 提醒。
+
+---
 ## 2026-07-01 — 切换 pi 默认模型到院内 DS4 Flash
 
 ### 修改

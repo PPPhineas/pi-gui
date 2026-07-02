@@ -817,6 +817,13 @@ details[open] > summary .chev {
   border-radius: var(--r-card);
   background: var(--surface);
   padding: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 178px;
+  gap: 14px;
+  align-items: start;
+}
+.risk-conversation-main {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -921,9 +928,52 @@ details[open] > summary .chev {
   line-height: 1.5;
 }
 .risk-conversation-quick {
+  position: sticky;
+  top: 10px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  gap: 4px;
+  border-left: 1px solid var(--border);
+  padding-left: 12px;
+}
+.risk-conversation-quick-title {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-dim);
+}
+.risk-conversation-quick-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 5px 0;
+  text-align: left;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  border-radius: 4px;
+}
+.risk-conversation-quick-link:hover {
+  color: var(--accent-press);
+  text-decoration: underline;
+}
+.risk-conversation-quick-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .risk-conversation-view {
+    grid-template-columns: 1fr;
+  }
+  .risk-conversation-quick {
+    position: static;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding-left: 0;
+    padding-top: 10px;
+  }
 }
 .risk-report-message {
   max-width: min(100%, 980px);
