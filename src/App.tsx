@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { MessageSquare } from "lucide-react";
+import { AlertTriangle, MessageSquare } from "lucide-react";
 import { TitleBar } from "./components/TitleBar";
 import { PiChatPanel } from "./panels/PiChatPanel";
+import { RiskPanel } from "./panels/RiskPanel";
 import "./App.css";
 
-type View = "pi";
+type View = "pi" | "risk";
 
-const NAV: { key: View; label: string; icon: typeof MessageSquare }[] = [
+const NAV: { key: View; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
   { key: "pi", label: "聊天", icon: MessageSquare },
+  { key: "risk", label: "灾圈研判", icon: AlertTriangle },
 ];
 
 function App() {
@@ -40,6 +42,9 @@ function App() {
         <div className="panel-host">
           <div className={`panel-slot${view === "pi" ? "" : " hidden"}`}>
             <PiChatPanel />
+          </div>
+          <div className={`panel-slot${view === "risk" ? "" : " hidden"}`}>
+            <RiskPanel />
           </div>
         </div>
       </div>

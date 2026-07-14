@@ -1,4 +1,16 @@
 # Changelog — A2UI 接入
+## 2026-07-09 — 灾圈研判面板集成对接
+
+**变更说明**:
+- `src/App.tsx`: 注册灾圈研判面板为工作台第二个功能面板，左侧 activity rail 新增「灾圈研判」入口（AlertTriangle 图标）。
+- `src/lib/risk-api.ts`: 新增独立能力 API 客户端（§3.5）：GIS 空间/DEM 分析、分类统计与威胁汇总、变形趋势分析、预警历史汇总、分灾种专项分析；新增对话式修订 `revise-chat` 端点。
+- `src/lib/risk-api.ts`: 修正 SSE 流式解析，收到 `done` / `error` 后立即结束读取，兼容 CRLF 与多行 `data:`，并补齐 `conversation` 事件类型。
+- `docs/灾圈监测点风险研判_前端集成对接说明.md`: 新增灾圈监测点风险研判的前端集成与接口对接说明。
+
+**验证**:
+- `npm run build` 通过；仍有 Vite 大 chunk 提醒。
+
+---
 ## 2026-07-02 — 普通对话动态生成追问建议
 
 **变更说明**:

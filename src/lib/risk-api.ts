@@ -151,11 +151,116 @@ export interface RiskReportReviseResponse {
   change_summary: string[];
 }
 
+// ── 独立能力 API 类型（§3.5） ──────────────────────────────
+
+export interface GisAnalysisRequest {
+  geometry: PolygonGeometry;
+  include_dem?: boolean;
+}
+
+export interface SpatialAnalysisResult {
+  zone_geometry_desc: string;
+  zone_boundary_wgs84: [number, number][];
+  map_center: [number, number];
+  zone_area: string;
+  cluster_labels: number[];
+  cluster_hulls_wgs84: [number, number][][];
+  clusters_detail: { cluster_id: number; member_count: number; codes: string[] }[];
+  cluster_count: number;
+  clustered_point_count: number;
+  cluster_summary_truncated: boolean;
+  cluster_summary: string;
+  hotspot_grid: { lon: number[]; lat: number[]; z: number[] } | null;
+  hotspot_summary: string;
+  extent_polygon_wgs84: [number, number][] | null;
+  affected_extent_summary: string;
+}
+
+export interface DemAnalysisResult {
+  enabled: boolean;
+  available: boolean;
+  source: string;
+  summary: string;
+  terrain_data_source: string;
+  elevation_min_m: number;
+  elevation_max_m: number;
+  elevation_mean_m: number;
+  valid_point_count: number;
+  sampled_point_count: number;
+  raster_count: number;
+  elevation_by_code: Record<string, number>;
+  slope_min_deg: number;
+  slope_max_deg: number;
+  slope_mean_deg: number;
+  valid_slope_count: number;
+  slope_by_code: Record<string, number>;
+}
+
+export interface GisAnalysisResult {
+  point_count: number;
+  spatial: SpatialAnalysisResult;
+  dem: DemAnalysisResult | null;
+  missing: Record<string, number>;
+  records: Record<string, unknown>[];
+}
+
+export interface StatisticsRequest {
+  records: Record<string, unknown>[];
+}
+
+export interface StatisticsResult {
+  point_count: number;
+  type_distribution: Record<string, number>;
+  type_distribution_str: string;
+  scale_distribution: Record<string, number>;
+  scale_distribution_str: string;
+  warning_level_distribution: Record<string, number>;
+  warning_level_distribution_str: string;
+  hidden_danger_count: number;
+  hidden_danger_ratio_str: string;
+  threaten_population_total: number;
+  threaten_residents_total: number;
+  threaten_assets_total: number;
+}
+
+export interface TrendAnalysisRequest {
+  geometry: PolygonGeometry;
+}
+
+export interface TrendAnalysisResult {
+  data: Record<string, unknown>;
+}
+
+export interface WarningAnalysisRequest {
+  codes: string[];
+}
+
+export interface WarningAnalysisResult {
+  warning_history_summary: string;
+  warning_history_detail: string;
+  warning_history_limitations: string[];
+}
+
+export interface HazardAnalysisRequest {
+  geometry: PolygonGeometry;
+}
+
+export interface HazardAnalysisResult {
+  data: Record<string, unknown>;
+}
+
+export interface ReviseChatRiskReportRequest {
+  base_version_id: string;
+  instruction: string;
+  mode: "full_markdown";
+}
+
 export type RiskEventType =
   | "stage"
   | "reasoning"
   | "content"
   | "validation"
+  | "conversation"
   | "a2ui"
   | "warn"
   | "done"
@@ -173,11 +278,12 @@ function parseSSEFrame(raw: string): {
   payload: Record<string, unknown>;
 } {
   let event = "message";
-  let data = "";
-  for (const line of raw.split("\n")) {
+  const dataLines: string[] = [];
+  for (const line of raw.replace(/\r\n/g, "\n").split("\n")) {
     if (line.startsWith("event:")) event = line.slice(6).trim();
-    else if (line.startsWith("data:")) data += line.slice(5).replace(/^ /, "");
+    else if (line.startsWith("data:")) dataLines.push(line.slice(5).replace(/^ /, ""));
   }
+  const data = dataLines.join("\n");
   let payload: Record<string, unknown> = {};
   try {
     payload = data ? JSON.parse(data) : {};
@@ -213,35 +319,49 @@ export async function streamRiskReport(
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
-  let result: RiskReportResponse | null = null;
 
   for (;;) {
     const { value, done } = await reader.read();
-    if (done) break;
+    if (done) {
+      buf += decoder.decode();
+      break;
+    }
     buf += decoder.decode(value, { stream: true });
 
     let sep: number;
-    while ((sep = buf.indexOf("\n\n")) !== -1) {
-      const frame = buf.slice(0, sep);
-      buf = buf.slice(sep + 2);
+    while ((sep = buf.replace(/\r\n/g, "\n").indexOf("\n\n")) !== -1) {
+      const normalized = buf.replace(/\r\n/g, "\n");
+      const frame = normalized.slice(0, sep);
+      buf = normalized.slice(sep + 2);
       if (!frame.trim()) continue;
 
       const { event, payload } = parseSSEFrame(frame);
       opts.onEvent(event, payload);
 
       if (event === "done") {
-        result = payload as unknown as RiskReportResponse;
-      } else if (event === "error") {
+        await reader.cancel().catch(() => undefined);
+        return payload as unknown as RiskReportResponse;
+      }
+      if (event === "error") {
+        await reader.cancel().catch(() => undefined);
         throw new Error(String(payload.msg ?? "生成失败"));
       }
     }
   }
 
-  if (!result) throw new Error("SSE 流意外结束，未收到 done 事件");
-  return result;
+  if (buf.trim()) {
+    for (const frame of buf.replace(/\r\n/g, "\n").split(/\n\n+/)) {
+      if (!frame.trim()) continue;
+      const { event, payload } = parseSSEFrame(frame);
+      opts.onEvent(event, payload);
+      if (event === "done") return payload as unknown as RiskReportResponse;
+      if (event === "error") throw new Error(String(payload.msg ?? "生成失败"));
+    }
+  }
+
+  throw new Error("SSE 流意外结束，未收到 done 事件");
 }
 
-/** 同步降级端点：一次性返回完整报告。 */
 /** 发送 A2UI 交互操作到后端。 */
 export async function sendA2uiAction(
   reportId: string,
@@ -312,4 +432,123 @@ export async function createRiskReport(
     throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ""}`);
   }
   return (await resp.json()) as RiskReportResponse;
+}
+
+// ── 独立能力 API（§3.5）──
+
+/** GIS 空间/DEM 分析：按灾圈筛选点位并完成空间分析，不生成报告。 */
+export async function analyzeGisZone(
+  req: GisAnalysisRequest,
+  signal?: AbortSignal,
+): Promise<GisAnalysisResult> {
+  const url = new URL("/api/v1/capabilities/gis/analyze-zone", getApiBaseUrl()).href;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => "");
+    throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ""}`);
+  }
+  return (await resp.json()) as GisAnalysisResult;
+}
+
+/** 分类统计与威胁汇总：按监测点记录计算，不生成报告。 */
+export async function computeStatistics(
+  req: StatisticsRequest,
+  signal?: AbortSignal,
+): Promise<StatisticsResult> {
+  const url = new URL("/api/v1/capabilities/statistics/compute", getApiBaseUrl()).href;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => "");
+    throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ""}`);
+  }
+  return (await resp.json()) as StatisticsResult;
+}
+
+/** 变形趋势分析：按灾圈几何筛选点位的变形趋势，不生成报告。 */
+export async function analyzeTrends(
+  req: TrendAnalysisRequest,
+  signal?: AbortSignal,
+): Promise<TrendAnalysisResult> {
+  const url = new URL("/api/v1/capabilities/trends/analyze", getApiBaseUrl()).href;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => "");
+    throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ""}`);
+  }
+  return (await resp.json()) as TrendAnalysisResult;
+}
+
+/** 预警历史汇总：按监测点编号查询并汇总，不生成报告。 */
+export async function analyzeWarningHistory(
+  req: WarningAnalysisRequest,
+  signal?: AbortSignal,
+): Promise<WarningAnalysisResult> {
+  const url = new URL("/api/v1/capabilities/warning/analyze", getApiBaseUrl()).href;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => "");
+    throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ""}`);
+  }
+  return (await resp.json()) as WarningAnalysisResult;
+}
+
+/** 分灾种专项分析：按灾圈完成滑坡/崩塌/泥石流分析，不生成报告。 */
+export async function analyzeHazardModels(
+  req: HazardAnalysisRequest,
+  signal?: AbortSignal,
+): Promise<HazardAnalysisResult> {
+  const url = new URL("/api/v1/capabilities/hazard/analyze", getApiBaseUrl()).href;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => "");
+    throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ""}`);
+  }
+  return (await resp.json()) as HazardAnalysisResult;
+}
+
+// ── 对话式修订（§3.2.4） ──
+
+/** 根据自然语言修改指令生成新版本完整 Markdown。 */
+export async function reviseChatRiskReport(
+  reportId: string,
+  req: ReviseChatRiskReportRequest,
+  signal?: AbortSignal,
+): Promise<RiskReportReviseResponse> {
+  const url = new URL(`/api/v1/risk-report/${reportId}/revise-chat`, getApiBaseUrl()).href;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => "");
+    throw new Error(`HTTP ${resp.status}${detail ? `：${detail}` : ""}`);
+  }
+  return (await resp.json()) as RiskReportReviseResponse;
 }
